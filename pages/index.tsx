@@ -2,6 +2,7 @@ import { GetStaticProps, GetStaticPaths } from "next";
 import Head from "next/head";
 import { parse, Page as PageType } from "@progfay/scrapbox-parser";
 import { Page } from "../components/Page";
+import { fetchScrapboxPage } from "../utils/scrapboxApi";
 import { TScrapboxPageJSON } from "../utils/TScrapboxPageJSON";
 
 type Props = {
@@ -12,16 +13,17 @@ type Props = {
 };
 
 export const getStaticProps: GetStaticProps<Props> = async (ctx) => {
-  const url = `https://scrapbox.io/api/pages/nishio/INDEX_FOR_VERCEL`;
-  const response = await fetch(url);
-  const json: TScrapboxPageJSON = await response.json();
+  const json = await fetchScrapboxPage("nishio", "INDEX_FOR_VERCEL");
+  if (json === null) {
+    throw new Error("INDEX_FOR_VERCEL is not found on Scrapbox");
+  }
   const text = json.lines.map((line) => line.text).join("\n");
 
   return {
     props: {
       date: Date.now(),
       content: parse(text),
-      exists: response.ok,
+      exists: true,
       json: json,
     },
     // Fetched from the Scrapbox API; regenerate at most once a day.

@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import fs from "fs";
 import path from "path";
 import matter from "gray-matter";
+import { fetchScrapboxPage } from "../../../utils/scrapboxApi";
 
 type RelatedPage = {
   pageName: string;
@@ -44,27 +45,22 @@ export default async function handler(
 
   try {
     // Call Scrapbox API
-    const apiUrl = `https://scrapbox.io/api/pages/${project}/${encodeURIComponent(
-      decodedPageName
-    )}`;
-    const response = await fetch(apiUrl);
+    const pageData = await fetchScrapboxPage(project, decodedPageName);
 
-    if (!response.ok) {
-      throw new Error(`Scrapbox API error: ${response.statusText}`);
+    if (pageData === null) {
+      throw new Error(`Page not found on Scrapbox: ${decodedPageName}`);
     }
-
-    const pageData = await response.json();
 
     // Extract links
     const directLinks = new Set<string>(pageData.links || []);
     const links1hop = new Set<string>(
-      (pageData.relatedPages?.links1hop || []).map((item: any) => item.title)
+      pageData.relatedPages.links1hop.map((item) => item.title)
     );
 
     // Extract 2-hop links
     // links2hop contains pages that are linked from 1-hop pages
     const links2hop = new Set<string>(
-      (pageData.relatedPages?.links2hop || []).map((item: any) => item.title)
+      pageData.relatedPages.links2hop.map((item) => item.title)
     );
 
     // Categorize links

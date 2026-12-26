@@ -4,7 +4,7 @@ import { parse } from "@progfay/scrapbox-parser";
 import { Page } from "../../components/Page";
 import { Breadcrumb, PrevNext } from "../../utils/book_navigation";
 import Link from "next/link";
-import { TScrapboxPageJSON } from "../../utils/TScrapboxPageJSON";
+import { fetchScrapboxPage } from "../../utils/scrapboxApi";
 import { TPageProps } from "../../utils/TPageProps";
 import { RelatedPages } from "../../components/RelatedPages";
 
@@ -14,32 +14,25 @@ const REVALIDATE_SECONDS = 60 * 60 * 24;
 
 export const getStaticProps: GetStaticProps<TPageProps> = async (ctx) => {
   const project = "nishio";
-  const page = encodeURIComponent(ctx.params!!.page as string);
+  const page = ctx.params!!.page as string;
   if (page === "favicon.ico") {
     throw new Error("404");
   }
-  const url = `https://scrapbox.io/api/pages/${project}/${page}`;
-  const response = await fetch(url);
+  // Throws on API errors other than 404, so that the error is not cached for a
+  // day. The last successfully generated page keeps being served meanwhile.
+  const json = await fetchScrapboxPage(project, page);
 
   // The page does not exist on Scrapbox: return a real 404. The 404 is
   // cached like a page and checked again at most once a day.
-  if (response.status === 404) {
+  if (json === null) {
     return {
       notFound: true,
       revalidate: REVALIDATE_SECONDS,
     };
   }
 
-  // Other API errors: throw so that the error is not cached for a day.
-  // The last successfully generated page keeps being served meanwhile.
-  if (!response.ok) {
-    throw new Error(`Scrapbox API returned ${response.status} for ${url}`);
-  }
-
-  const json: TScrapboxPageJSON = await response.json();
-
-  // Handle case when page doesn't exist or API returns invalid data
-  if (!json || !json.lines || !Array.isArray(json.lines)) {
+  // Handle case when API returns invalid data
+  if (!json.lines || !Array.isArray(json.lines)) {
     return {
       props: {
         date: Date.now(),
@@ -65,7 +58,7 @@ export const getStaticProps: GetStaticProps<TPageProps> = async (ctx) => {
     props: {
       date: Date.now(),
       content: parse(text),
-      exists: response.ok,
+      exists: true,
       project,
       page: ctx.params!!.page as string,
       json: json,
